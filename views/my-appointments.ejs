@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <%- include("partials/head", { title: "My Appointments" }) %>
+  </head>
+  <body id="top">
+    <%- include("partials/header") %>
+
+    <main class="booking-page section-space">
+      <div class="container booking-container">
+        <div class="section-heading text-center mb-4">
+          <span class="eyebrow">Hello, <%= currentUser.name %></span>
+          <h1 class="display-6 fw-bold mt-2">My Appointments</h1>
+          <p class="text-secondary">Appointments booked with <strong><%= currentUser.email %></strong>, latest first.</p>
+        </div>
+
+        <% if (notice) { %>
+          <div class="alert alert-<%= notice.type %> d-flex gap-2" role="<%= notice.type === 'success' ? 'status' : 'alert' %>">
+            <i class="bi <%= notice.type === 'success' ? 'bi-check-circle' : 'bi-exclamation-triangle' %>"></i><span><%= notice.text %></span>
+          </div>
+        <% } %>
+
+        <% if (appointments.length === 0) { %>
+          <div class="booking-panel text-center">
+            <p class="text-secondary">You don’t have any appointments yet.</p>
+            <a class="btn btn-primary rounded-pill px-4" href="/booking">Book an appointment</a>
+          </div>
+        <% } else { %>
+          <ul class="appointment-list">
+            <% appointments.forEach((appointment) => { %>
+              <li class="appointment-card <%= appointment.status === 'Cancelled' ? 'is-cancelled' : '' %>">
+                <div class="appointment-when">
+                  <strong><%= appointment.dateLabel %></strong>
+                  <span><%= appointment.timeLabel %></span>
+                </div>
+                <div class="appointment-who">
+                  <strong><%= appointment.doctor %></strong>
+                  <span><%= appointment.specialty %> · Ref #<%= appointment.id %> · <%= appointment.patientName %></span>
+                </div>
+                <div class="appointment-actions">
+                  <span class="status-badge status-<%= appointment.status.toLowerCase() %>"><%= appointment.status === "Pending" ? "Awaiting deposit" : appointment.status %></span>
+                  <% if (appointment.status === "Pending" && appointment.stripeSessionId) { %>
+                    <a class="btn btn-primary btn-sm rounded-pill px-3" href="/booking-success?session_id=<%= encodeURIComponent(appointment.stripeSessionId) %>">Check payment</a>
+                  <% } %>
+                  <% if (appointment.canCancel) { %>
+                    <form method="post" action="/my-appointments/<%= appointment.id %>/cancel" class="m-0"
+                          onsubmit="return confirm('Cancel your appointment with <%= appointment.doctor %> on <%= appointment.dateLabel %> at <%= appointment.timeLabel %>?')">
+                      <button class="btn btn-outline-danger btn-sm rounded-pill px-3" type="submit"
+                              aria-label="Cancel appointment with <%= appointment.doctor %> on <%= appointment.dateLabel %> at <%= appointment.timeLabel %>">Cancel</button>
+                    </form>
+                  <% } %>
+                </div>
+              </li>
+            <% }) %>
+          </ul>
+          <div class="text-center mt-4">
+            <a class="btn btn-primary rounded-pill px-4" href="/booking">Book another appointment</a>
+          </div>
+        <% } %>
+      </div>
+    </main>
+
+    <%- include("partials/footer") %>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

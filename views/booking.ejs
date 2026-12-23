@@ -1,0 +1,287 @@
+<%
+  // Builds a /booking link that keeps the choices made so far.
+  const link = (params) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+    const text = query.toString();
+    return text ? `/booking?${text}` : "/booking";
+  };
+  const chosen = {
+    specialty: booking.specialty && booking.specialty.id,
+    doctor: booking.doctor && booking.doctor.id,
+    date: booking.dateLabel ? booking.date : "",
+    time: booking.time,
+  };
+  const stepNames = ["Specialty", "Doctor", "Date & time", "Your details"];
+  const stepLinks = [
+    link({}),
+    link({ specialty: chosen.specialty }),
+    link({ specialty: chosen.specialty, doctor: chosen.doctor, date: chosen.date }),
+    null,
+  ];
+  const currentStep = view === "steps" ? booking.step : 5;
+%>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Book an appointment | <%= clinicName %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="/css/site.css" rel="stylesheet">
+  </head>
+  <body id="top">
+    <%- include("partials/header", { clinicName }) %>
+
+    <main class="booking-page section-space">
+      <div class="container booking-container">
+        <div class="section-heading text-center mb-4">
+          <span class="eyebrow">Online booking</span>
+          <h1 class="display-6 fw-bold mt-2">Book an appointment</h1>
+          <p class="text-secondary">Open Mon–Sat, 9am–9pm. Closed Sunday.</p>
+        </div>
+
+        <ol class="booking-steps" aria-label="Booking steps">
+          <% stepNames.forEach((name, index) => { const number = index + 1; %>
+            <li class="<%= number === currentStep ? 'is-current' : number < currentStep ? 'is-done' : '' %>"
+                <% if (number === currentStep) { %>aria-current="step"<% } %>>
+              <% if (number < currentStep && stepLinks[index]) { %>
+                <a href="<%= stepLinks[index] %>"><span class="step-number"><i class="bi bi-check-lg"></i></span><span class="step-name"><%= name %></span></a>
+              <% } else { %>
+                <span class="step-number"><%= number < currentStep ? '✓' : number %></span><span class="step-name"><%= name %></span>
+              <% } %>
+            </li>
+          <% }) %>
+        </ol>
+
+        <% if (booking.notice) { %>
+          <div class="alert alert-info d-flex gap-2" role="status">
+            <i class="bi bi-info-circle"></i><span><%= booking.notice %></span>
+          </div>
+        <% } %>
+
+        <% if (booking.error) { %>
+          <div class="alert alert-warning d-flex gap-2" role="alert">
+            <i class="bi bi-exclamation-triangle"></i><span><%= booking.error %></span>
+          </div>
+        <% } %>
+
+        <% if (view === "steps" && booking.step > 1) { %>
+          <div class="booking-choices">
+            <span><i class="bi bi-clipboard2-pulse me-1"></i><%= booking.specialty.name %></span>
+            <% if (booking.doctor) { %><span><i class="bi bi-person me-1"></i><%= booking.doctor.name %></span><% } %>
+            <% if (booking.timeLabel) { %><span><i class="bi bi-calendar-event me-1"></i><%= booking.dateLabel %>, <%= booking.timeLabel %></span><% } %>
+          </div>
+        <% } %>
+
+        <div class="booking-panel">
+          <% if (view === "steps" && booking.step === 1) { %>
+            <h2 class="booking-panel-title">1. Choose a specialty</h2>
+            <div class="row g-3">
+              <% specialties.forEach((specialty) => { %>
+                <div class="col-sm-6">
+                  <a class="choice-card" href="<%= link({ specialty: specialty.id }) %>">
+                    <span class="specialty-icon"><i class="bi <%= specialty.icon %>"></i></span>
+                    <span>
+                      <strong><%= specialty.name %></strong>
+                      <small><%= specialty.description %></small>
+                    </span>
+                  </a>
+                </div>
+              <% }) %>
+            </div>
+
+          <% } else if (view === "steps" && booking.step === 2) { %>
+            <h2 class="booking-panel-title">2. Choose a doctor</h2>
+            <div class="row g-3">
+              <% booking.specialty.doctors.forEach((doctor) => { %>
+                <div class="col-sm-6">
+                  <a class="choice-card" href="<%= link({ specialty: chosen.specialty, doctor: doctor.id }) %>">
+                    <span class="specialty-icon"><i class="bi bi-person"></i></span>
+                    <span>
+                      <strong><%= doctor.name %></strong>
+                      <small><%= booking.specialty.name %></small>
+                    </span>
+                  </a>
+                </div>
+              <% }) %>
+            </div>
+            <a class="booking-back" href="<%= link({}) %>"><i class="bi bi-arrow-left me-1"></i>Choose another specialty</a>
+
+          <% } else if (view === "steps" && booking.step === 3) { %>
+            <h2 class="booking-panel-title">3. Choose a date and time</h2>
+            <form method="get" action="/booking" class="date-form">
+              <input type="hidden" name="specialty" value="<%= chosen.specialty %>">
+              <input type="hidden" name="doctor" value="<%= chosen.doctor %>">
+              <label class="form-label fw-semibold" for="date">Date</label>
+              <div class="d-flex flex-wrap gap-2">
+                <input class="form-control date-input <%= booking.dateError ? 'is-invalid' : '' %>" type="date" id="date" name="date"
+                       min="<%= today %>" value="<%= booking.date %>" required
+                       <% if (booking.dateError) { %>aria-describedby="date-error"<% } %>>
+                <button class="btn btn-outline-primary rounded-pill px-4" type="submit">Show times</button>
+              </div>
+              <% if (booking.dateError) { %>
+                <div class="invalid-feedback d-block" id="date-error"><%= booking.dateError %></div>
+              <% } else { %>
+                <div class="form-text">We’re closed on Sundays.</div>
+              <% } %>
+            </form>
+
+            <% if (booking.slots) { %>
+              <h3 class="slot-heading">Times on <%= booking.dateLabel %></h3>
+              <ul class="slot-grid" aria-label="Available times">
+                <% booking.slots.forEach((slot) => { %>
+                  <li><a class="slot" href="<%= link({ ...chosen, time: slot.value }) %>"><%= slot.label %></a></li>
+                <% }) %>
+              </ul>
+              <p class="form-text mb-0">Each appointment is 30 minutes.</p>
+            <% } %>
+            <a class="booking-back" href="<%= link({ specialty: chosen.specialty }) %>"><i class="bi bi-arrow-left me-1"></i>Choose another doctor</a>
+
+          <% } else if (view === "steps" && booking.step === 4) { %>
+            <h2 class="booking-panel-title">4. Your details</h2>
+            <form method="post" action="/booking" novalidate>
+              <input type="hidden" name="specialty" value="<%= chosen.specialty %>">
+              <input type="hidden" name="doctor" value="<%= chosen.doctor %>">
+              <input type="hidden" name="date" value="<%= chosen.date %>">
+              <input type="hidden" name="time" value="<%= chosen.time %>">
+
+              <% const fields = [
+                   { name: "name", label: "Patient’s full name", type: "text", autocomplete: "name" },
+                   { name: "phone", label: "Phone number", type: "tel", autocomplete: "tel", hint: "For example +971 50 123 4567" },
+                   { name: "email", label: "Email address", type: "email", autocomplete: "email",
+                     hint: currentUser
+                       ? "Keep your account email to see this booking under My Appointments."
+                       : "Register or log in with this email to see and cancel this booking online." },
+                 ]; %>
+              <% fields.forEach((field) => { const error = errors[field.name]; %>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold" for="<%= field.name %>"><%= field.label %></label>
+                  <input class="form-control <%= error ? 'is-invalid' : '' %>" type="<%= field.type %>"
+                         id="<%= field.name %>" name="<%= field.name %>" value="<%= patient[field.name] %>"
+                         autocomplete="<%= field.autocomplete %>" required
+                         <% if (error) { %>aria-invalid="true" aria-describedby="<%= field.name %>-error"<% } %>>
+                  <% if (error) { %>
+                    <div class="invalid-feedback" id="<%= field.name %>-error"><%= error %></div>
+                  <% } else if (field.hint) { %>
+                    <div class="form-text"><%= field.hint %></div>
+                  <% } %>
+                </div>
+              <% }) %>
+
+              <div class="d-flex flex-wrap align-items-center gap-3 mt-4">
+                <button class="btn btn-primary rounded-pill px-4" type="submit">Review booking <i class="bi bi-arrow-right ms-2"></i></button>
+                <a class="booking-back mt-0" href="<%= stepLinks[2] %>"><i class="bi bi-arrow-left me-1"></i>Choose another time</a>
+              </div>
+            </form>
+
+          <% } else if (view === "summary") { %>
+            <h2 class="booking-panel-title">Check your booking</h2>
+            <dl class="booking-summary">
+              <dt>Specialty</dt><dd><%= booking.specialty.name %></dd>
+              <dt>Doctor</dt><dd><%= booking.doctor.name %></dd>
+              <dt>Date</dt><dd><%= booking.dateLabel %></dd>
+              <dt>Time</dt><dd><%= booking.timeLabel %> (30 minutes)</dd>
+              <dt>Patient</dt><dd><%= patient.name %></dd>
+              <dt>Phone</dt><dd><%= patient.phone %></dd>
+              <dt>Email</dt><dd><%= patient.email %></dd>
+              <dt>Deposit</dt><dd><%= deposit.label %>, refundable</dd>
+            </dl>
+            <p class="deposit-note"><i class="bi bi-shield-lock me-2"></i>To hold your appointment, you’ll pay a refundable <%= deposit.label %> consultation deposit on Stripe’s secure payment page. Your appointment is confirmed once the payment goes through.</p>
+            <% const hidden = { ...chosen, ...patient }; %>
+            <div class="d-flex flex-wrap gap-3">
+              <form method="post" action="/booking/confirm">
+                <% for (const [key, value] of Object.entries(hidden)) { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
+                <button class="btn btn-primary btn-lg rounded-pill px-4" type="submit"><i class="bi bi-check2-circle me-2"></i>Confirm booking</button>
+              </form>
+              <form method="post" action="/booking">
+                <% for (const [key, value] of Object.entries(hidden)) { %><input type="hidden" name="<%= key %>" value="<%= value %>"><% } %>
+                <input type="hidden" name="edit" value="1">
+                <button class="btn btn-outline-primary btn-lg rounded-pill px-4" type="submit">Edit details</button>
+              </form>
+            </div>
+
+          <% } else if (view === "confirmed") { %>
+            <div class="confirmed-heading">
+              <span class="confirmed-icon"><i class="bi bi-check-lg"></i></span>
+              <div>
+                <h2 class="booking-panel-title mb-1">Your appointment is booked</h2>
+                <% if (locals.depositPaid) { %><p class="text-secondary mb-1">Thank you. We’ve received your <%= deposit.label %> deposit.</p><% } %>
+                <p class="text-secondary mb-0">Booking reference <strong>#<%= saved.id %></strong></p>
+              </div>
+            </div>
+            <dl class="booking-summary">
+              <dt>Specialty</dt><dd><%= saved.specialty %></dd>
+              <dt>Doctor</dt><dd><%= saved.doctor %></dd>
+              <dt>Date</dt><dd><%= booking.dateLabel %></dd>
+              <dt>Time</dt><dd><%= booking.timeLabel %> (30 minutes)</dd>
+              <dt>Patient</dt><dd><%= saved.patientName %></dd>
+              <dt>Phone</dt><dd><%= saved.patientPhone %></dd>
+              <dt>Email</dt><dd><%= saved.patientEmail %></dd>
+              <dt>Status</dt><dd><%= saved.status %></dd>
+              <% if (saved.stripeSessionId) { %><dt>Deposit</dt><dd><%= deposit.label %> paid, refundable</dd><% } %>
+            </dl>
+            <% if (currentUser && currentUser.email === saved.patientEmail) { %>
+              <p class="text-secondary">You can see or cancel this appointment under My Appointments, or call us on <a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a>.</p>
+              <a class="btn btn-primary rounded-pill px-4" href="/my-appointments">My Appointments</a>
+            <% } else { %>
+              <p class="text-secondary">To change or cancel, call us on <a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a> and give your booking reference.</p>
+              <a class="btn btn-outline-primary rounded-pill px-4" href="/">Back to the home page</a>
+            <% } %>
+          <% } else if (view === "payment-incomplete") { %>
+            <div class="confirmed-heading">
+              <span class="confirmed-icon is-warning"><i class="bi bi-hourglass-split"></i></span>
+              <div>
+                <h2 class="booking-panel-title mb-1">Payment not completed</h2>
+                <p class="text-secondary mb-0">Your appointment isn’t confirmed yet. Booking reference <strong>#<%= saved.id %></strong></p>
+              </div>
+            </div>
+            <% if (locals.paymentError) { %>
+              <div class="alert alert-warning"><%= paymentError %></div>
+            <% } %>
+            <dl class="booking-summary">
+              <dt>Doctor</dt><dd><%= saved.doctor %> (<%= saved.specialty %>)</dd>
+              <dt>Date</dt><dd><%= booking.dateLabel %></dd>
+              <dt>Time</dt><dd><%= booking.timeLabel %></dd>
+              <dt>Status</dt><dd><%= saved.status === "Pending" ? "Pending: awaiting deposit" : saved.status %></dd>
+            </dl>
+            <% if (locals.checkoutUrl) { %>
+              <p class="text-secondary">Stripe hasn’t received your <%= deposit.label %> deposit. Your time is held for up to 30 minutes from when you went to the payment page.</p>
+              <div class="d-flex flex-wrap gap-3">
+                <a class="btn btn-primary rounded-pill px-4" href="<%= checkoutUrl %>"><i class="bi bi-credit-card me-2"></i>Pay the deposit</a>
+                <a class="btn btn-outline-primary rounded-pill px-4" href="/booking">Book a different time</a>
+              </div>
+            <% } else if (!locals.paymentError) { %>
+              <p class="text-secondary">The payment page has closed without a payment, so this time has been or will soon be released. No money was taken.</p>
+              <a class="btn btn-primary rounded-pill px-4" href="/booking">Book again</a>
+            <% } %>
+
+          <% } else if (view === "payment-slot-lost") { %>
+            <div class="confirmed-heading">
+              <span class="confirmed-icon is-warning"><i class="bi bi-exclamation-lg"></i></span>
+              <div>
+                <h2 class="booking-panel-title mb-1">Please call us about your booking</h2>
+                <p class="text-secondary mb-0">Booking reference <strong>#<%= saved.id %></strong></p>
+              </div>
+            </div>
+            <p class="text-secondary">We received your <%= deposit.label %> deposit, but it arrived after the time was released, and someone else has since booked <%= saved.doctor %> on <%= booking.dateLabel %> at <%= booking.timeLabel %>.</p>
+            <p class="text-secondary">Please call us on <a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a> with your booking reference to choose another time or get your deposit back.</p>
+
+          <% } else if (view === "payment-unknown") { %>
+            <div class="text-center py-3">
+              <span class="specialty-icon"><i class="bi bi-question-circle"></i></span>
+              <h2 class="booking-panel-title">We couldn’t find that payment</h2>
+              <p class="text-secondary">This link doesn’t match a booking. If you paid a deposit, please call us on <a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a>.</p>
+              <a class="btn btn-primary rounded-pill px-4" href="/booking">Book an appointment</a>
+            </div>
+          <% } %>
+        </div>
+      </div>
+    </main>
+
+    <%- include("partials/footer", { clinicName }) %>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>
