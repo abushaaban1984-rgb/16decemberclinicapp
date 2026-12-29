@@ -6,6 +6,7 @@ const path = require("node:path");
 const express = require("express");
 const session = require("express-session");
 
+const SqliteSessionStore = require("./services/sessionStore");
 const { loadCurrentUser } = require("./lib/auth");
 const authRouter = require("./routes/auth");
 const bookingRouter = require("./routes/booking");
@@ -35,6 +36,7 @@ app.use(
   session({
     name: "lakeside.sid",
     secret: process.env.SESSION_SECRET,
+    store: new SqliteSessionStore(),
     resave: false,
     saveUninitialized: false,
     cookie: {

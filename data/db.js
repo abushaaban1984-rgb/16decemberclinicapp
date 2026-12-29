@@ -47,6 +47,15 @@ db.exec(`
     passwordHash TEXT NOT NULL,
     createdAt    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+
+  -- Login sessions, so patients stay logged in across restarts and redeploys.
+  -- expiresAt is in milliseconds since 1970.
+  CREATE TABLE IF NOT EXISTS sessions (
+    sid       TEXT PRIMARY KEY,
+    data      TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS sessions_by_expiry ON sessions (expiresAt);
 `);
 
 // Columns added after the first release. Each is added only if it is missing,
