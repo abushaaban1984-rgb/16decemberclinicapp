@@ -95,7 +95,7 @@ function createFakeDatabase() {
     // The same shape as data/db.js
     pool: null,
     query,
-    ready: Promise.resolve(),
+    ready: () => Promise.resolve(),
     sessionPool: { query },
     // For the tests
     tables,

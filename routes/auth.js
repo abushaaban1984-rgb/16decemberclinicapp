@@ -89,7 +89,7 @@ router.post("/login", async (req, res, next) => {
 
   try {
     // On a fresh start the admin account may still be being created.
-    await req.app.locals.adminReady;
+    await req.app.locals.adminReady();
     const user = await userService.authenticate(values.email, password);
     if (!user) {
       res.status(401);

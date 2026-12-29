@@ -22,14 +22,26 @@ const app = express();
 
 // The admin account: created on startup if missing, with the password from
 // ADMIN_PASSWORD (in .env locally, or the host's environment variables).
+// If the database can't be reached, the next login tries again.
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@lakeside.local";
-app.locals.adminReady = userService
-  .ensureAdminUser({ email: ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD })
-  .then((result) => {
-    if (result === "created") console.log(`Admin account created: ${ADMIN_EMAIL}`);
-    else if (result !== "exists") console.warn(`Admin account: ${result}.`);
-  })
-  .catch((error) => console.error("Could not create the admin account:", error));
+let adminChecked = null;
+function adminReady() {
+  if (!adminChecked) {
+    adminChecked = userService
+      .ensureAdminUser({ email: ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD })
+      .then((result) => {
+        if (result === "created") console.log(`Admin account created: ${ADMIN_EMAIL}`);
+        else if (result !== "exists") console.warn(`Admin account: ${result}.`);
+      })
+      .catch((error) => {
+        adminChecked = null;
+        console.error("Could not create the admin account:", error.message);
+      });
+  }
+  return adminChecked;
+}
+app.locals.adminReady = adminReady;
+adminReady();
 
 // Shown on every page.
 app.locals.clinicName = "Lakeside Medical Clinic";
