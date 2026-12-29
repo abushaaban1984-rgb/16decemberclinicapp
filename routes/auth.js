@@ -71,7 +71,10 @@ router.post("/register", async (req, res, next) => {
 // ---------- Log in ----------
 
 router.get("/login", (req, res) => {
-  if (req.user) return res.redirect(safeNextPath(req.query.next));
+  if (req.user) {
+    const fallback = req.user.role === "admin" ? "/admin" : "/my-appointments";
+    return res.redirect(req.query.next ? safeNextPath(req.query.next) : fallback);
+  }
   renderLogin(res, { next: req.query.next });
 });
 
@@ -85,12 +88,16 @@ router.post("/login", async (req, res, next) => {
   }
 
   try {
+    // On a fresh start the admin account may still be being created.
+    await req.app.locals.adminReady;
     const user = await userService.authenticate(values.email, password);
     if (!user) {
       res.status(401);
       return renderLogin(res, values, "That email address and password don’t match. Please try again.");
     }
-    logIn(req, user, (error) => (error ? next(error) : res.redirect(safeNextPath(values.next))));
+    // Without a page to return to, admins go to the dashboard.
+    const destination = values.next ? safeNextPath(values.next) : user.role === "admin" ? "/admin" : "/my-appointments";
+    logIn(req, user, (error) => (error ? next(error) : res.redirect(destination)));
   } catch (error) {
     next(error);
   }

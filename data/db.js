@@ -1,85 +1,109 @@
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
-
+// The Neon Postgres connection: one shared Pool for the whole app.
 // Only the files in services/ should require this file.
+//
+// Column names are in double quotes everywhere, because Postgres would
+// otherwise turn appointmentDateTime into appointmentdatetime.
 
-// DB_PATH wins when set. On Vercel the code folder is read-only, so the
-// database goes in the temporary folder, which Vercel wipes from time to time:
-// there, bookings and logins do not last.
-function defaultDbPath() {
-  if (process.env.VERCEL) return path.join(os.tmpdir(), "lakeside.db");
-  return path.join(__dirname, "lakeside.db");
+const { Pool } = require("pg");
+
+if (!process.env.DATABASE_URL) {
+  throw new Error(
+    "DATABASE_URL is not set. Add your Neon connection string to .env (locally) or to the host's " +
+      "environment variables, e.g. DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require",
+  );
 }
 
-const dbPath = process.env.DB_PATH ? path.resolve(process.env.DB_PATH) : defaultDbPath();
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 5, // Neon also pools connections on its side
+  idleTimeoutMillis: 30000,
+});
 
-if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+// A dropped idle connection must not crash the app; the Pool replaces it.
+pool.on("error", (error) => console.error("Postgres pool error:", error.message));
 
-const db = new DatabaseSync(dbPath);
-
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA busy_timeout = 5000;
-
-  CREATE TABLE IF NOT EXISTS appointments (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    specialty           TEXT NOT NULL,
-    doctor              TEXT NOT NULL,
-    appointmentDateTime TEXT NOT NULL, -- clinic (Dubai) local time, e.g. 2026-12-23T09:30
-    patientName         TEXT NOT NULL,
-    patientPhone        TEXT NOT NULL,
-    patientEmail        TEXT NOT NULL,
-    status              TEXT NOT NULL DEFAULT 'Booked',
-    createdAt           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS "appointments" (
+    "id"                  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    "specialty"           TEXT NOT NULL,
+    "doctor"              TEXT NOT NULL,
+    "appointmentDateTime" TEXT NOT NULL, -- clinic (Dubai) local time as text, e.g. 2026-12-23T09:30
+    "patientName"         TEXT NOT NULL,
+    "patientPhone"        TEXT NOT NULL,
+    "patientEmail"        TEXT NOT NULL,
+    "status"              TEXT NOT NULL DEFAULT 'Booked',
+    "createdAt"           TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
   );
 
-  -- A doctor can't have two live bookings in the same slot. Booked and
-  -- Pending (awaiting the deposit) hold the slot; Cancelled and Expired free it.
-  -- This replaces an older index that only freed Cancelled slots.
-  DROP INDEX IF EXISTS appointments_one_per_slot;
-  CREATE UNIQUE INDEX IF NOT EXISTS appointments_one_live_per_slot
-    ON appointments (doctor, appointmentDateTime)
-    WHERE status IN ('Booked', 'Pending');
+  -- Columns added after the first release, only if missing.
+  ALTER TABLE "appointments" ADD COLUMN IF NOT EXISTS "stripeSessionId" TEXT; -- the deposit's Checkout Session
 
-  CREATE INDEX IF NOT EXISTS appointments_by_email ON appointments (patientEmail);
+  -- A doctor can't have two live bookings in the same slot. Every status
+  -- holds the slot except Cancelled and Expired (deposit never paid).
+  CREATE UNIQUE INDEX IF NOT EXISTS "appointments_slot_taken"
+    ON "appointments" ("doctor", "appointmentDateTime")
+    WHERE "status" NOT IN ('Cancelled', 'Expired');
 
-  -- Patient accounts. Only a bcrypt hash of the password is stored. Emails
-  -- are stored in lowercase, so each address can have one account.
-  CREATE TABLE IF NOT EXISTS users (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    name         TEXT NOT NULL,
-    email        TEXT NOT NULL UNIQUE,
-    passwordHash TEXT NOT NULL,
-    createdAt    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  CREATE INDEX IF NOT EXISTS "appointments_by_email" ON "appointments" ("patientEmail");
+  CREATE INDEX IF NOT EXISTS "appointments_by_date" ON "appointments" ("appointmentDateTime");
+
+  CREATE UNIQUE INDEX IF NOT EXISTS "appointments_by_stripe_session"
+    ON "appointments" ("stripeSessionId")
+    WHERE "stripeSessionId" IS NOT NULL;
+
+  -- Patient and admin accounts. Only a bcrypt hash of the password is stored.
+  -- Emails are stored in lowercase, so each address can have one account.
+  CREATE TABLE IF NOT EXISTS "users" (
+    "id"           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    "name"         TEXT NOT NULL,
+    "email"        TEXT NOT NULL UNIQUE,
+    "passwordHash" TEXT NOT NULL,
+    "createdAt"    TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
   );
 
-  -- Login sessions, so patients stay logged in across restarts and redeploys.
-  -- expiresAt is in milliseconds since 1970.
-  CREATE TABLE IF NOT EXISTS sessions (
-    sid       TEXT PRIMARY KEY,
-    data      TEXT NOT NULL,
-    expiresAt INTEGER NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS sessions_by_expiry ON sessions (expiresAt);
-`);
+  ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" TEXT NOT NULL DEFAULT 'patient'; -- "patient" or "admin"
 
-// Columns added after the first release. Each is added only if it is missing,
-// so existing databases keep their bookings.
-function addColumnIfMissing(table, column, definition) {
-  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
-  if (!columns.some((c) => c.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  -- Login sessions, in the layout connect-pg-simple expects.
+  CREATE TABLE IF NOT EXISTS "session" (
+    "sid"    VARCHAR NOT NULL COLLATE "default" PRIMARY KEY,
+    "sess"   JSON NOT NULL,
+    "expire" TIMESTAMP(6) NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
+`;
+
+const SCHEMA_LOCK_ID = 7202612; // any fixed number, shared by every copy of the app
+
+// Creates every missing table, column and index. It all runs in one
+// transaction under an advisory lock, so two copies of the app starting at the
+// same moment (as on Vercel) can't trip over each other.
+async function createTables() {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock($1)", [SCHEMA_LOCK_ID]);
+    await client.query(SCHEMA);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
-// The Stripe Checkout Session for the booking's deposit.
-addColumnIfMissing("appointments", "stripeSessionId", "TEXT");
-db.exec(`
-  CREATE UNIQUE INDEX IF NOT EXISTS appointments_by_stripe_session
-    ON appointments (stripeSessionId)
-    WHERE stripeSessionId IS NOT NULL;
-`);
+// Resolves once the tables exist. Every query waits for it first.
+const ready = createTables();
+ready.catch((error) => console.error("Could not create the database tables:", error.message));
 
-module.exports = db;
+// Runs one query once the tables exist. Always pass values as $1, $2
+// parameters, never joined into the SQL text.
+async function query(text, params = []) {
+  await ready;
+  return pool.query(text, params);
+}
+
+// The same Pool for connect-pg-simple, but waiting for the tables first.
+const sessionPool = { query: (text, params) => query(text, params) };
+
+module.exports = { pool, query, ready, sessionPool };

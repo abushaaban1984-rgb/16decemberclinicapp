@@ -1,6 +1,7 @@
 const express = require("express");
 const appointmentService = require("../services/appointmentService");
 const paymentService = require("../services/paymentService");
+const { SPECIALTIES } = require("../lib/clinicData");
 const { clinicNow, parseDate, formatDate, formatTime } = require("../lib/clinicTime");
 const { cleanText, emailError, nameError } = require("../lib/validation");
 
@@ -11,37 +12,6 @@ const CLOSING_MINUTES = 21 * 60; // 9:00 pm: the last slot starts at 8:30 pm
 const SLOT_MINUTES = 30;
 const SUNDAY = 0;
 
-const SPECIALTIES = [
-  {
-    id: "general-physician",
-    name: "General Physician",
-    icon: "bi-plus-square",
-    description: "Everyday health support, check-ups, and care for common concerns.",
-    doctors: [{ id: "sara-ahmed", name: "Dr. Sara Ahmed" }],
-  },
-  {
-    id: "ent",
-    name: "ENT",
-    icon: "bi-ear",
-    description: "Care for ear, nose, and throat concerns.",
-    doctors: [{ id: "omar-khan", name: "Dr. Omar Khan" }],
-  },
-  {
-    id: "dentist",
-    name: "Dentist",
-    icon: "bi-emoji-smile",
-    description: "Gentle dental care to keep your smile healthy.",
-    doctors: [{ id: "lina-haddad", name: "Dr. Lina Haddad" }],
-  },
-  {
-    id: "cardiologist",
-    name: "Cardiologist",
-    icon: "bi-heart-pulse",
-    description: "Expert heart health assessments and ongoing support.",
-    doctors: [{ id: "raj-mehta", name: "Dr. Raj Mehta" }],
-  },
-];
-
 // ---------- Dates and times ----------
 
 function minutesToTime(minutes) {
@@ -50,18 +20,16 @@ function minutesToTime(minutes) {
 }
 
 // A doctor's live bookings on a date: Booked, or Pending while the deposit is paid.
-function liveBookingsFor(date, doctor) {
-  return appointmentService
-    .getBookingsByDate(date)
-    .filter((row) => row.doctor === doctor.name && appointmentService.LIVE_STATUSES.includes(row.status));
+async function liveBookingsFor(date, doctor) {
+  return (await appointmentService.getBookingsByDate(date)).filter((row) => row.doctor === doctor.name && appointmentService.LIVE_STATUSES.includes(row.status));
 }
 
 // The time slots still open with a doctor on a date: every 30 minutes from
 // 9 am, the last one starting at 8:30 pm. Slots that have already started
 // today, and slots the doctor already has booked, are left out.
-function slotsFor(date, doctor) {
+async function slotsFor(date, doctor) {
   const now = clinicNow();
-  const taken = new Set(liveBookingsFor(date, doctor).map((row) => row.appointmentDateTime));
+  const taken = new Set((await liveBookingsFor(date, doctor)).map((row) => row.appointmentDateTime));
   const slots = [];
   for (let start = OPENING_MINUTES; start + SLOT_MINUTES <= CLOSING_MINUTES; start += SLOT_MINUTES) {
     if (date === now.date && start <= now.minutes) continue;
@@ -73,13 +41,13 @@ function slotsFor(date, doctor) {
 }
 
 // Returns an error message, or null when patients can book on this date.
-function dateError(date, doctor) {
+async function dateError(date, doctor) {
   if (!date) return "Please choose a date.";
   const parsed = parseDate(date);
   if (!parsed) return "Please enter a valid date.";
   if (date < clinicNow().date) return "That date has passed. Please choose today or a later date.";
   if (parsed.getUTCDay() === SUNDAY) return "We’re closed on Sundays. Please choose another day.";
-  if (slotsFor(date, doctor).length === 0)
+  if ((await slotsFor(date, doctor)).length === 0)
     return `${doctor.name} has no times left on this day. Please choose another day.`;
   return null;
 }
@@ -108,7 +76,7 @@ function patientErrors(patient) {
 // Reads the choices made so far, from the query string (steps 1–3) or the
 // posted form (step 4 onwards), and works out which step the patient is on.
 // Every choice is checked again here, so a changed link or form can't skip a rule.
-function readBooking(source) {
+async function readBooking(source) {
   const booking = { step: 1, error: null };
 
   booking.specialty = SPECIALTIES.find((s) => s.id === source.specialty);
@@ -127,10 +95,10 @@ function readBooking(source) {
 
   booking.date = typeof source.date === "string" ? source.date : "";
   if (!booking.date) return booking;
-  booking.dateError = dateError(booking.date, booking.doctor);
+  booking.dateError = await dateError(booking.date, booking.doctor);
   if (booking.dateError) return booking;
   booking.dateLabel = formatDate(booking.date);
-  booking.slots = slotsFor(booking.date, booking.doctor);
+  booking.slots = await slotsFor(booking.date, booking.doctor);
 
   const time = booking.slots.find((slot) => slot.value === source.time);
   if (!time) {
@@ -175,8 +143,8 @@ router.use(async (req, res, next) => {
 });
 
 // Steps 1–4: each choice is carried in the query string.
-router.get("/", (req, res) => {
-  const booking = readBooking(req.query);
+router.get("/", async (req, res) => {
+  const booking = await readBooking(req.query);
   // Back from Stripe's "back" link without paying.
   if (req.query.payment === "cancelled" && !booking.error) {
     booking.notice =
@@ -188,8 +156,8 @@ router.get("/", (req, res) => {
 });
 
 // Step 4 submitted: check the details, then show the summary.
-router.post("/", (req, res) => {
-  const booking = readBooking(req.body);
+router.post("/", async (req, res) => {
+  const booking = await readBooking(req.body);
   const patient = {
     name: cleanText(req.body.name),
     phone: cleanText(req.body.phone),
@@ -224,21 +192,20 @@ function renderSaved(res, saved, view, extra = {}) {
   });
 }
 
-// What the patient sees when payments can't be taken: the reason in
-// development, a plain message on a live site. The key is never shown.
+// What the patient sees when payments can't be taken. The real reason goes to
+// the server log only, never to the visitor.
 function paymentProblem(detail) {
   console.error(`Payment problem: ${detail}`);
-  const shown = process.env.NODE_ENV === "production" ? "" : ` (Setup problem: ${detail})`;
-  return `We can’t take the deposit online right now, so nothing has been booked. Please try again later or call us.${shown}`;
+  return "We can’t take the deposit online right now, so nothing has been booked. Please try again later or call us.";
 }
 
 // The patient's own live booking for the slot they posted, if they already
 // have one: for when "Confirm booking" is sent twice (a double click, the
 // browser's back button from Stripe, or reloading a page).
-function existingBookingFor(booking, time, email) {
+async function existingBookingFor(booking, time, email) {
   if (!booking.doctor || !parseDate(booking.date)) return null;
   if (typeof time !== "string" || !email) return null;
-  return liveBookingsFor(booking.date, booking.doctor).find(
+  return (await liveBookingsFor(booking.date, booking.doctor)).find(
     (row) => row.appointmentDateTime === `${booking.date}T${time}` && row.patientEmail === email,
   );
 }
@@ -258,7 +225,7 @@ async function resumeExisting(res, existing) {
 // "Confirm booking": check everything again, save the appointment as Pending,
 // then send the patient to Stripe to pay the deposit.
 router.post("/confirm", async (req, res) => {
-  const booking = readBooking(req.body);
+  const booking = await readBooking(req.body);
   const patient = {
     name: cleanText(req.body.name),
     phone: cleanText(req.body.phone),
@@ -266,7 +233,7 @@ router.post("/confirm", async (req, res) => {
   };
 
   if (booking.step < 4) {
-    const existing = existingBookingFor(booking, req.body.time, patient.email);
+    const existing = await existingBookingFor(booking, req.body.time, patient.email);
     if (existing && (await resumeExisting(res, existing)) !== null) return;
     return renderEarlierStep(res, booking, patient);
   }
@@ -287,7 +254,7 @@ router.post("/confirm", async (req, res) => {
 
   let saved;
   try {
-    saved = appointmentService.createBooking({
+    saved = await appointmentService.createBooking({
       specialty: booking.specialty.name,
       doctor: booking.doctor.name,
       appointmentDateTime: `${booking.date}T${booking.time}`,
@@ -299,7 +266,7 @@ router.post("/confirm", async (req, res) => {
   } catch (error) {
     if (!(error instanceof appointmentService.SlotTakenError)) throw error;
     // Someone else booked this slot between the summary and now.
-    const fresh = readBooking({ ...req.body, time: "" });
+    const fresh = await readBooking({ ...req.body, time: "" });
     fresh.error = `Sorry, ${booking.timeLabel} has just been booked by someone else. Please choose another time.`;
     res.status(409);
     return renderBooking(res, fresh, { patient });
@@ -313,13 +280,13 @@ router.post("/confirm", async (req, res) => {
     );
   } catch (error) {
     // No checkout, so release the slot again.
-    appointmentService.updateStatus(saved.id, "Expired", "Pending");
+    await appointmentService.updateStatus(saved.id, "Expired", "Pending");
     booking.error = paymentProblem(`Stripe refused the checkout: ${error.message}`);
     res.status(502);
     return renderBooking(res, booking, { patient, view: "summary" });
   }
 
-  appointmentService.setStripeSessionId(saved.id, checkout.id);
+  await appointmentService.setStripeSessionId(saved.id, checkout.id);
   res.redirect(303, checkout.url);
 });
 

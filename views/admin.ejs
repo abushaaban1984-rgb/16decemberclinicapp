@@ -1,0 +1,158 @@
+<%
+  const badgeClass = (status) => `status-badge status-${status.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+%>
+<% const statusButtons = (appointment) => { %>
+  <form method="post" action="/admin/appointments/<%= appointment.id %>/status" class="admin-actions">
+    <input type="hidden" name="returnTo" value="<%= returnTo %>">
+    <% actions.forEach((action) => { const current = appointment.status === action; %>
+      <button type="submit" name="status" value="<%= action %>"
+              class="btn btn-sm admin-action action-<%= action.toLowerCase().replace(/[^a-z]+/g, '-') %> <%= current ? 'is-current' : '' %>"
+              <% if (current) { %>disabled aria-pressed="true"<% } %>
+              <% if (action === "Cancelled") { %>onclick="return confirm('Cancel appointment #<%= appointment.id %> for <%= appointment.patientName.replace(/['\\]/g, '') %>?')"<% } %>
+              aria-label="Mark #<%= appointment.id %> <%= appointment.patientName %> as <%= action %>"><%= action %></button>
+    <% }) %>
+  </form>
+<% } %>
+<!doctype html>
+<html lang="en">
+  <head>
+    <%- include("partials/head", { title: "Admin" }) %>
+  </head>
+  <body id="top">
+    <%- include("partials/header") %>
+
+    <main class="admin-page">
+      <header class="admin-header">
+        <div class="container admin-header-inner">
+          <div>
+            <span class="admin-label"><%= clinicName %> Admin — London International · <a href="https://lisrc.ae">lisrc.ae</a></span>
+            <h1 class="admin-title">Dashboard</h1>
+          </div>
+          <span class="admin-byline">by Abush</span>
+        </div>
+      </header>
+
+      <div class="container py-4">
+        <% if (notice) { %>
+          <div class="alert alert-<%= notice.type %> d-flex gap-2" role="<%= notice.type === 'success' ? 'status' : 'alert' %>">
+            <i class="bi <%= notice.type === 'success' ? 'bi-check-circle' : 'bi-exclamation-triangle' %>"></i><span><%= notice.text %></span>
+          </div>
+        <% } %>
+
+        <!-- Today -->
+        <section class="admin-section" aria-labelledby="today-heading">
+          <div class="admin-section-head">
+            <div>
+              <h2 id="today-heading" class="admin-section-title">Today</h2>
+              <p class="text-secondary mb-0"><%= todayLabel %> · Dubai time</p>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat-number"><%= todayActive %></span>
+              <span class="admin-stat-label">appointment<%= todayActive === 1 ? '' : 's' %> today</span>
+            </div>
+          </div>
+
+          <% if (todayByDoctor.length === 0) { %>
+            <p class="admin-empty">No appointments today.</p>
+          <% } %>
+          <% todayByDoctor.forEach((group) => { %>
+            <div class="admin-doctor">
+              <h3 class="admin-doctor-name"><%= group.doctor.name %> <span><%= group.doctor.specialty %> · <%= group.appointments.length %></span></h3>
+              <div class="table-responsive">
+                <table class="table admin-table admin-cards align-middle mb-0">
+                  <thead>
+                    <tr><th scope="col">Time</th><th scope="col">Patient</th><th scope="col">Phone</th><th scope="col">Specialty</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+                  </thead>
+                  <tbody>
+                    <% group.appointments.forEach((appointment) => { %>
+                      <tr class="<%= appointment.status === 'Cancelled' ? 'is-cancelled' : '' %>">
+                        <td data-label="Time" class="text-nowrap fw-semibold"><%= appointment.timeLabel %></td>
+                        <td data-label="Patient"><%= appointment.patientName %><small class="d-block text-secondary">#<%= appointment.id %></small></td>
+                        <td data-label="Phone" class="text-nowrap"><a href="tel:<%= appointment.patientPhone.replace(/[^\d+]/g, '') %>"><%= appointment.patientPhone %></a></td>
+                        <td data-label="Specialty"><%= appointment.specialty %></td>
+                        <td data-label="Status"><span class="<%= badgeClass(appointment.status) %>"><%= appointment.status %></span></td>
+                        <td data-label="Mark as" class="admin-actions-cell"><% statusButtons(appointment) %></td>
+                      </tr>
+                    <% }) %>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          <% }) %>
+        </section>
+
+        <!-- All appointments -->
+        <section class="admin-section" aria-labelledby="all-heading" id="all">
+          <h2 id="all-heading" class="admin-section-title">All appointments</h2>
+          <p class="text-secondary">Latest appointment first.</p>
+
+          <form method="get" action="/admin#all" class="admin-filters" role="search">
+            <div>
+              <label class="form-label" for="filter-date">Date</label>
+              <input class="form-control" type="date" id="filter-date" name="date" value="<%= filters.date %>">
+            </div>
+            <div>
+              <label class="form-label" for="filter-doctor">Doctor</label>
+              <select class="form-select" id="filter-doctor" name="doctor">
+                <option value="">All doctors</option>
+                <% doctors.forEach((doctor) => { %>
+                  <option value="<%= doctor.name %>" <%= filters.doctor === doctor.name ? 'selected' : '' %>><%= doctor.name %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="filter-status">Status</label>
+              <select class="form-select" id="filter-status" name="status">
+                <option value="">All statuses</option>
+                <% statuses.forEach((status) => { %>
+                  <option value="<%= status %>" <%= filters.status === status ? 'selected' : '' %>><%= status %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="admin-search">
+              <label class="form-label" for="filter-q">Patient name or phone</label>
+              <input class="form-control" type="search" id="filter-q" name="q" value="<%= filters.text %>" placeholder="e.g. Sara or 050 123">
+            </div>
+            <div class="admin-filter-buttons">
+              <button class="btn btn-primary" type="submit"><i class="bi bi-search me-1"></i>Filter</button>
+              <a class="btn btn-outline-secondary" href="/admin#all">Clear</a>
+            </div>
+          </form>
+
+          <p class="admin-result-count">
+            <%= results.length %> appointment<%= results.length === 1 ? '' : 's' %>
+            <% if (results.length >= resultLimit) { %> (showing the latest <%= resultLimit %>; narrow the filters to see others)<% } %>
+          </p>
+
+          <% if (results.length > 0) { %>
+            <div class="table-responsive">
+              <table class="table admin-table admin-cards align-middle">
+                <thead>
+                  <tr><th scope="col">Date</th><th scope="col">Time</th><th scope="col">Patient</th><th scope="col">Phone</th><th scope="col">Doctor</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                  <% results.forEach((appointment) => { %>
+                    <tr class="<%= appointment.status === 'Cancelled' || appointment.status === 'Expired' ? 'is-cancelled' : '' %>">
+                      <td data-label="Date" class="text-nowrap"><%= appointment.dateLabel %></td>
+                      <td data-label="Time" class="text-nowrap"><%= appointment.timeLabel %></td>
+                      <td data-label="Patient"><%= appointment.patientName %><small class="d-block text-secondary">#<%= appointment.id %> · <%= appointment.patientEmail %></small></td>
+                      <td data-label="Phone" class="text-nowrap"><a href="tel:<%= appointment.patientPhone.replace(/[^\d+]/g, '') %>"><%= appointment.patientPhone %></a></td>
+                      <td data-label="Doctor"><%= appointment.doctor %><small class="d-block text-secondary"><%= appointment.specialty %></small></td>
+                      <td data-label="Status"><span class="<%= badgeClass(appointment.status) %>"><%= appointment.status %></span></td>
+                      <td data-label="Mark as" class="admin-actions-cell"><% statusButtons(appointment) %></td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          <% } else { %>
+            <p class="admin-empty">No appointments match these filters.</p>
+          <% } %>
+        </section>
+      </div>
+    </main>
+
+    <%- include("partials/footer") %>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

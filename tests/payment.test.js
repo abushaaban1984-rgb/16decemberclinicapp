@@ -1,27 +1,27 @@
 // Tests for the Stripe deposit check on /booking-success.
-// They use a temporary database (through DB_PATH) and a fake Stripe object,
-// so they never touch data/lakeside.db and never call the real Stripe.
+// They use a fake in-memory database in place of data/db.js and a fake Stripe
+// object, so they never connect to Neon and never call the real Stripe.
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
+const { createFakeDatabase } = require("./fakeDatabase");
 
-// ---------- Settings, before any app code is loaded ----------
+// ---------- Settings and the fake database, before any app code loads ----------
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lakeside-tests-"));
-process.env.DB_PATH = path.join(tempDir, "test.db");
+// With no DATABASE_URL, the real data/db.js refuses to load, so if the fake
+// below were ever bypassed the tests would fail instead of reaching Neon.
+delete process.env.DATABASE_URL;
+delete process.env.ADMIN_PASSWORD;
 process.env.SESSION_SECRET = "test-session-secret-that-is-at-least-32-characters";
 process.env.STRIPE_SECRET_KEY = "sk_test_fake_key_used_only_by_automatic_tests";
 process.env.BASE_URL = "http://localhost:3000";
 
-const realDb = path.resolve(__dirname, "..", "data", "lakeside.db");
-assert.notEqual(path.resolve(process.env.DB_PATH), realDb, "Tests must never use data/lakeside.db");
+const fakeDb = createFakeDatabase();
+const dbPath = require.resolve("../data/db");
+require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: fakeDb };
 
 const appointmentService = require("../services/appointmentService");
 const paymentService = require("../services/paymentService");
-const db = require("../data/db");
 const app = require("../app");
 
 // ---------- A fake Stripe ----------
@@ -73,17 +73,15 @@ before(async () => {
 after(async () => {
   paymentService.useStripeClientForTests(null);
   await new Promise((resolve) => server.close(resolve));
-  db.close();
-  fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
 let nextSlot = 0;
 
 // A Pending appointment with a Checkout Session in the fake Stripe, as if the
 // patient had just pressed "Confirm booking".
-function pendingAppointmentWithSession({ paymentStatus }) {
+async function pendingAppointmentWithSession({ paymentStatus }) {
   nextSlot += 1;
-  const appointment = appointmentService.createBooking({
+  const appointment = await appointmentService.createBooking({
     specialty: "ENT",
     doctor: "Dr. Omar Khan",
     appointmentDateTime: `2030-01-0${nextSlot}T10:00`,
@@ -93,7 +91,7 @@ function pendingAppointmentWithSession({ paymentStatus }) {
     status: "Pending",
   });
   const sessionId = `cs_test_fake${nextSlot}`;
-  appointmentService.setStripeSessionId(appointment.id, sessionId);
+  await appointmentService.setStripeSessionId(appointment.id, sessionId);
   fakeStripe.sessions.set(sessionId, {
     id: sessionId,
     url: `https://checkout.stripe.com/c/pay/${sessionId}`,
@@ -111,20 +109,24 @@ function loadSuccessPage(sessionId) {
 }
 
 function allAppointments() {
-  return db.prepare("SELECT id, status, stripeSessionId FROM appointments ORDER BY id").all().map((row) => ({ ...row }));
+  return fakeDb.tables.appointments.map(({ id, status, stripeSessionId }) => ({ id, status, stripeSessionId }));
+}
+
+async function statusOf(sessionId) {
+  return (await appointmentService.getBookingByStripeSessionId(sessionId)).status;
 }
 
 // ---------- The four cases ----------
 
 test("a paid session becomes Booked", async () => {
-  const { appointment, sessionId } = pendingAppointmentWithSession({ paymentStatus: "paid" });
+  const { appointment, sessionId } = await pendingAppointmentWithSession({ paymentStatus: "paid" });
 
   const response = await loadSuccessPage(sessionId);
   const page = await response.text();
 
   assert.equal(response.status, 200);
   assert.match(page, /Your appointment is booked/);
-  assert.equal(appointmentService.getBookingByStripeSessionId(sessionId).status, "Booked");
+  assert.equal(await statusOf(sessionId), "Booked");
   assert.ok(
     fakeStripe.calls.some(([name, id]) => name === "retrieve" && id === sessionId),
     "the server must fetch the Checkout Session from Stripe",
@@ -133,7 +135,7 @@ test("a paid session becomes Booked", async () => {
 });
 
 test("an unpaid session stays Pending", async () => {
-  const { sessionId } = pendingAppointmentWithSession({ paymentStatus: "unpaid" });
+  const { sessionId } = await pendingAppointmentWithSession({ paymentStatus: "unpaid" });
 
   const response = await loadSuccessPage(sessionId);
   const page = await response.text();
@@ -141,11 +143,11 @@ test("an unpaid session stays Pending", async () => {
   assert.equal(response.status, 200);
   assert.match(page, /Payment not completed/);
   assert.doesNotMatch(page, /Your appointment is booked/);
-  assert.equal(appointmentService.getBookingByStripeSessionId(sessionId).status, "Pending");
+  assert.equal(await statusOf(sessionId), "Pending");
 });
 
 test("an unknown session id changes nothing", async () => {
-  pendingAppointmentWithSession({ paymentStatus: "paid" }); // a paid session that nobody asks about
+  await pendingAppointmentWithSession({ paymentStatus: "paid" }); // a paid session that nobody asks about
   const before = allAppointments();
   const callsBefore = fakeStripe.calls.length;
 
@@ -159,7 +161,7 @@ test("an unknown session id changes nothing", async () => {
 });
 
 test("loading the success page twice still leaves one Booked appointment", async () => {
-  const { sessionId } = pendingAppointmentWithSession({ paymentStatus: "paid" });
+  const { sessionId } = await pendingAppointmentWithSession({ paymentStatus: "paid" });
   const countBefore = allAppointments().length;
 
   const first = await loadSuccessPage(sessionId);

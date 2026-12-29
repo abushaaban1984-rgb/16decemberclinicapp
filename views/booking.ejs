@@ -204,6 +204,13 @@
             </div>
 
           <% } else if (view === "confirmed") { %>
+            <div class="booking-success" role="status">
+              <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+              <div>
+                <strong>Booking confirmed!</strong>
+                <span>Your appointment with <%= saved.doctor %> on <%= booking.dateLabel %> at <%= booking.timeLabel %> is booked<% if (locals.depositPaid || saved.stripeSessionId) { %> and your <%= deposit.label %> deposit has been received<% } %>.</span>
+              </div>
+            </div>
             <div class="confirmed-heading">
               <span class="confirmed-icon"><i class="bi bi-check-lg"></i></span>
               <div>

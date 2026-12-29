@@ -24,8 +24,8 @@ function canCancel(appointment) {
 }
 
 // Only the logged-in patient's appointments, matched by their account email.
-router.get("/", (req, res) => {
-  const appointments = appointmentService.getBookingsByEmail(req.user.email).map((row) => {
+router.get("/", async (req, res) => {
+  const appointments = (await appointmentService.getBookingsByEmail(req.user.email)).map((row) => {
     const [date, time] = row.appointmentDateTime.split("T");
     return { ...row, dateLabel: formatDate(date), timeLabel: formatTime(time), canCancel: canCancel(row) };
   });
@@ -35,12 +35,12 @@ router.get("/", (req, res) => {
   res.render("my-appointments", { appointments, notice });
 });
 
-router.post("/:id/cancel", (req, res) => {
+router.post("/:id/cancel", async (req, res) => {
   const id = Number(req.params.id);
   // Looked up among the patient's own appointments only, so nobody can cancel
   // someone else's by changing the id in the form.
   const appointment = Number.isInteger(id)
-    ? appointmentService.getBookingsByEmail(req.user.email).find((row) => row.id === id)
+    ? (await appointmentService.getBookingsByEmail(req.user.email)).find((row) => row.id === id)
     : null;
 
   if (!appointment) {
@@ -51,7 +51,7 @@ router.post("/:id/cancel", (req, res) => {
       text: "That appointment can’t be cancelled online because it has already been cancelled or has passed.",
     };
   } else {
-    appointmentService.updateStatus(appointment.id, "Cancelled");
+    await appointmentService.updateStatus(appointment.id, "Cancelled");
     const [date, time] = appointment.appointmentDateTime.split("T");
     req.session.notice = {
       type: "success",

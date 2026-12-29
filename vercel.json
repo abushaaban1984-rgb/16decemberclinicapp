@@ -1,11 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "outputDirectory": "public",
+  "framework": "express",
   "functions": {
-    "api/index.js": {
-      "includeFiles": "{views,public}/**"
+    "server.js": {
+      "includeFiles": "views/**"
     }
-  },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+  }
 }

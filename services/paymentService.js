@@ -58,16 +58,16 @@ function stripe() {
   return client;
 }
 
-// The site's own address, for Stripe's return links: BASE_URL, or on Vercel the
-// project's production address, which Vercel provides.
+// The site's own address, for Stripe's return links: always BASE_URL, without
+// a slash at the end (so "https://site/" and "https://site" both work).
 function siteBaseUrl() {
-  if (process.env.BASE_URL) return process.env.BASE_URL;
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  return "";
+  return (process.env.BASE_URL || "").trim().replace(/\/+$/, "");
 }
 
+// e.g. siteUrl("/booking") -> "https://site/booking". {CHECKOUT_SESSION_ID} is
+// left exactly as written, for Stripe to fill in.
 function siteUrl(pathAndQuery) {
-  return new URL(pathAndQuery, siteBaseUrl()).toString().replace("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
+  return `${siteBaseUrl()}${pathAndQuery}`;
 }
 
 // Creates the Stripe Checkout Session for a Pending appointment's deposit and
@@ -93,8 +93,10 @@ async function createDepositCheckout(appointment, description) {
       success_url: siteUrl("/booking-success?session_id={CHECKOUT_SESSION_ID}"),
       cancel_url: siteUrl("/booking?payment=cancelled"),
     },
-    // Sending the same request twice can't create two Checkout Sessions.
-    { idempotencyKey: `deposit-appointment-${appointment.id}` },
+    // Sending the same request twice can't create two Checkout Sessions. The
+    // creation time is part of the key because ids start again at 1 in a new
+    // database, and Stripe remembers keys for 24 hours across all of them.
+    { idempotencyKey: `deposit-appointment-${appointment.id}-${appointment.createdAt}` },
   );
 }
 
@@ -118,14 +120,15 @@ async function checkDeposit(appointment) {
   if (session.payment_status === "paid") {
     if (appointment.status === "Pending" || appointment.status === "Expired") {
       try {
-        appointmentService.updateStatus(appointment.id, "Booked", appointment.status);
+        await appointmentService.updateStatus(appointment.id, "Booked", appointment.status);
       } catch (error) {
         if (!(error instanceof appointmentService.SlotTakenError)) throw error;
         return { appointment, session, state: "slot-lost" };
       }
     }
-    const updated = appointmentService.getBookingByStripeSessionId(session.id);
-    return { appointment: updated, session, state: updated.status === "Booked" ? "paid" : "unpaid" };
+    const updated = await appointmentService.getBookingByStripeSessionId(session.id);
+    const confirmed = appointmentService.CONFIRMED_STATUSES.includes(updated.status);
+    return { appointment: updated, session, state: confirmed ? "paid" : "unpaid" };
   }
 
   return { appointment, session, state: session.status === "open" ? "open" : "unpaid" };
@@ -140,7 +143,7 @@ async function checkDeposit(appointment) {
 async function confirmDepositBySessionId(sessionId) {
   const appointment =
     typeof sessionId === "string" && /^cs_test_[A-Za-z0-9_]+$/.test(sessionId)
-      ? appointmentService.getBookingByStripeSessionId(sessionId)
+      ? await appointmentService.getBookingByStripeSessionId(sessionId)
       : null;
   if (!appointment) return { state: "unknown", appointment: null };
 
@@ -170,11 +173,11 @@ async function releaseUnpaidPending() {
   lastRelease = Date.now();
 
   const cutoff = new Date(Date.now() - RELEASE_PENDING_AFTER_MINUTES * 60 * 1000).toISOString();
-  for (const appointment of appointmentService.getStalePendingBookings(cutoff)) {
+  for (const appointment of await appointmentService.getStalePendingBookings(cutoff)) {
     try {
       if (!appointment.stripeSessionId) {
         // Saved, but the checkout was never created.
-        appointmentService.updateStatus(appointment.id, "Expired", "Pending");
+        await appointmentService.updateStatus(appointment.id, "Expired", "Pending");
         continue;
       }
       if (configError()) continue; // can't ask Stripe, so don't guess
@@ -185,7 +188,7 @@ async function releaseUnpaidPending() {
         ({ state } = await checkDeposit(appointment));
       }
       if (state === "open" || state === "unpaid") {
-        appointmentService.updateStatus(appointment.id, "Expired", "Pending");
+        await appointmentService.updateStatus(appointment.id, "Expired", "Pending");
       }
       if (state === "slot-lost") {
         console.error(`Appointment ${appointment.id}: deposit paid after its slot was rebooked. Refund needed.`);

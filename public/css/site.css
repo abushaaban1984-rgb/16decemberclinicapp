@@ -544,6 +544,231 @@ body {
   color: #5c6670;
 }
 
+/* Admin dashboard */
+
+.admin-page {
+  background: #f6f9fb;
+  min-height: 70vh;
+}
+
+.admin-header {
+  background: var(--clinic-ink);
+  color: #fff;
+}
+
+.admin-header-inner {
+  align-items: flex-end;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding-bottom: 1.25rem;
+  padding-top: 1.25rem;
+}
+
+.admin-label {
+  color: #b9d3e3;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+
+.admin-label a {
+  color: #fff;
+}
+
+.admin-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin: 0.2rem 0 0;
+}
+
+.admin-byline {
+  color: #b9d3e3;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.admin-section {
+  background: #fff;
+  border: 1px solid #d5e1e9;
+  border-radius: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1.5rem;
+}
+
+.admin-section-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.admin-section-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.admin-stat {
+  align-items: baseline;
+  background: var(--clinic-pale);
+  border-radius: 0.85rem;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1.1rem;
+}
+
+.admin-stat-number {
+  color: var(--clinic-blue);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-stat-label {
+  color: var(--clinic-muted);
+  font-weight: 600;
+}
+
+.admin-doctor + .admin-doctor {
+  margin-top: 1.5rem;
+}
+
+.admin-doctor-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.admin-doctor-name span {
+  color: var(--clinic-muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.admin-table {
+  font-size: 0.92rem;
+}
+
+.admin-table thead th {
+  color: var(--clinic-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-table tr.is-cancelled td {
+  color: #7b8791;
+}
+
+.admin-table a {
+  color: var(--clinic-blue);
+  text-decoration: none;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+}
+
+.admin-action {
+  border: 1px solid #c9d9e4;
+  border-radius: 2rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+}
+
+.admin-action:hover,
+.admin-action:focus-visible {
+  background: var(--clinic-pale);
+  border-color: var(--clinic-blue);
+}
+
+.admin-action.action-cancelled:hover,
+.admin-action.action-cancelled:focus-visible {
+  background: #fdecec;
+  border-color: #b42318;
+  color: #b42318;
+}
+
+.admin-action.is-current,
+.admin-action:disabled {
+  background: var(--clinic-ink);
+  border-color: var(--clinic-ink);
+  color: #fff;
+  opacity: 1;
+}
+
+.admin-filters {
+  align-items: flex-end;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 11rem 12rem 11rem 1fr auto;
+  margin-bottom: 1rem;
+}
+
+.admin-filters .form-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.admin-filter-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.admin-result-count {
+  color: var(--clinic-muted);
+  font-size: 0.9rem;
+}
+
+.admin-empty {
+  color: var(--clinic-muted);
+  margin: 0;
+}
+
+.status-arrived {
+  background: #e4f0fb;
+  color: var(--clinic-blue-dark);
+}
+
+.status-done {
+  background: #e3f4ea;
+  color: #1d6b3f;
+}
+
+.status-no-show {
+  background: #fdecec;
+  color: #9b1c13;
+}
+
+@media (max-width: 991.98px) {
+  .admin-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .admin-search,
+  .admin-filter-buttons {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .admin-header-inner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Accounts */
 
 .navbar .btn-link.nav-link {
@@ -680,5 +905,193 @@ body {
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Booking success ---------- */
+
+.booking-success {
+  align-items: flex-start;
+  background: #e3f4ea;
+  border: 1px solid #b7e0c6;
+  border-radius: 0.85rem;
+  color: #1d5e38;
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.1rem;
+}
+
+.booking-success i {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.booking-success strong {
+  display: block;
+  font-size: 1.1rem;
+  margin-bottom: 0.15rem;
+}
+
+/* ---------- Mobile ---------- */
+
+/* Long emails and names never push the page sideways. */
+.booking-summary dd,
+.admin-table td,
+.appointment-who span {
+  overflow-wrap: anywhere;
+}
+
+.appointment-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767.98px) {
+  /* Admin tables become one card per appointment, each value labelled. */
+  .admin-cards thead {
+    clip: rect(0 0 0 0);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+
+  .admin-cards,
+  .admin-cards tbody,
+  .admin-cards tr,
+  .admin-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-cards tr {
+    border: 1px solid #d5e1e9;
+    border-radius: 0.85rem;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.85rem;
+  }
+
+  /* The label sits in a fixed column on the left; the value flows normally
+     to its right, so a name and the line under it stay together. */
+  .admin-cards td {
+    border: 0;
+    padding: 0.3rem 0 0.3rem 6.25rem;
+    position: relative;
+    white-space: normal;
+  }
+
+  .admin-cards td::before {
+    color: var(--clinic-muted);
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 700;
+    left: 0;
+    letter-spacing: 0.03em;
+    position: absolute;
+    text-transform: uppercase;
+    top: 0.45rem;
+    width: 5.75rem;
+  }
+
+  .admin-cards td.admin-actions-cell {
+    border-top: 1px solid #e6eef3;
+    margin-top: 0.35rem;
+    padding: 0.6rem 0 0.3rem;
+  }
+
+  .admin-cards td.admin-actions-cell::before {
+    display: block;
+    margin-bottom: 0.4rem;
+    position: static;
+    width: auto;
+  }
+
+  .admin-table .table-responsive,
+  .table-responsive {
+    overflow-x: visible;
+  }
+
+  /* Bigger buttons for fingers. */
+  .admin-action {
+    font-size: 0.85rem;
+    min-height: 2.5rem;
+    padding: 0.35rem 0.9rem;
+  }
+
+  .admin-section {
+    border-radius: 0.85rem;
+    padding: 1.1rem;
+  }
+
+  .admin-title {
+    font-size: 1.35rem;
+  }
+
+  .admin-filter-buttons .btn {
+    flex: 1;
+  }
+
+  .appointment-actions .btn {
+    min-height: 2.5rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  /* Booking: full-width buttons and fields. */
+  .booking-panel .btn-lg,
+  .booking-panel form > .btn,
+  .booking-panel .d-flex > form,
+  .booking-panel .d-flex > form .btn,
+  .booking-panel .d-flex > .btn {
+    width: 100%;
+  }
+
+  .date-form .d-flex > * {
+    max-width: none;
+    width: 100%;
+  }
+
+  .slot {
+    padding: 0.75rem 0.25rem;
+  }
+
+  .slot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr));
+  }
+
+  .booking-steps {
+    gap: 0.25rem;
+  }
+
+  .booking-steps .step-number {
+    height: 2rem;
+    width: 2rem;
+  }
+
+  .booking-panel-title {
+    font-size: 1.2rem;
+  }
+
+  .confirmed-heading {
+    align-items: flex-start;
+  }
+
+  .choice-card {
+    padding: 0.9rem 1rem;
+  }
+
+  /* My Appointments: actions sit under the details. */
+  .appointment-card {
+    padding: 1rem;
+  }
+
+  .appointment-actions {
+    justify-content: space-between;
+  }
+
+  /* Navbar: the logout button lines up with the links when the menu opens. */
+  .navbar .btn-link.nav-link {
+    padding-left: 0;
+    text-align: left;
   }
 }

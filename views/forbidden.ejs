@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <%- include("partials/head", { title: "Not allowed" }) %>
+  </head>
+  <body id="top">
+    <%- include("partials/header") %>
+
+    <main class="booking-page section-space">
+      <div class="container auth-container">
+        <div class="booking-panel text-center">
+          <span class="specialty-icon"><i class="bi bi-shield-lock"></i></span>
+          <h1 class="booking-panel-title">This page is for clinic staff</h1>
+          <p class="text-secondary">Your account can’t open the admin dashboard.</p>
+          <a class="btn btn-primary rounded-pill px-4" href="/">Back to the home page</a>
+        </div>
+      </div>
+    </main>
+
+    <%- include("partials/footer") %>
+  </body>
+</html>
