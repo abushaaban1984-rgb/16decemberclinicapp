@@ -26,7 +26,7 @@ function configError() {
   if (!key.startsWith("sk_test_")) {
     return "STRIPE_SECRET_KEY is not a Stripe sandbox secret key (it must start with sk_test_). Only test payments are allowed.";
   }
-  const baseUrl = process.env.BASE_URL;
+  const baseUrl = siteBaseUrl();
   if (!baseUrl) return "BASE_URL is not set.";
   try {
     const url = new URL(baseUrl);
@@ -58,8 +58,16 @@ function stripe() {
   return client;
 }
 
+// The site's own address, for Stripe's return links: BASE_URL, or on Vercel the
+// project's production address, which Vercel provides.
+function siteBaseUrl() {
+  if (process.env.BASE_URL) return process.env.BASE_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return "";
+}
+
 function siteUrl(pathAndQuery) {
-  return new URL(pathAndQuery, process.env.BASE_URL).toString().replace("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
+  return new URL(pathAndQuery, siteBaseUrl()).toString().replace("%7BCHECKOUT_SESSION_ID%7D", "{CHECKOUT_SESSION_ID}");
 }
 
 // Creates the Stripe Checkout Session for a Pending appointment's deposit and

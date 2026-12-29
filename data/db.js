@@ -1,12 +1,19 @@
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
 // Only the files in services/ should require this file.
 
-const dbPath = process.env.DB_PATH
-  ? path.resolve(process.env.DB_PATH)
-  : path.join(__dirname, "lakeside.db");
+// DB_PATH wins when set. On Vercel the code folder is read-only, so the
+// database goes in the temporary folder, which Vercel wipes from time to time:
+// there, bookings and logins do not last.
+function defaultDbPath() {
+  if (process.env.VERCEL) return path.join(os.tmpdir(), "lakeside.db");
+  return path.join(__dirname, "lakeside.db");
+}
+
+const dbPath = process.env.DB_PATH ? path.resolve(process.env.DB_PATH) : defaultDbPath();
 
 if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 

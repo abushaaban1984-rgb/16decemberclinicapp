@@ -26,7 +26,9 @@ app.locals.phone = "+971 4 000 0000";
 
 // Behind a proxy that handles HTTPS, set TRUST_PROXY=1 so login cookies are
 // marked secure.
+// Vercel always sits in front of the app and handles HTTPS.
 if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+else if (process.env.VERCEL) app.set("trust proxy", 1);
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
